@@ -2,13 +2,13 @@ name: Build RootHide deb
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md']
+    paths-ignore: ['**.md', 'tests/render.m', '.github/workflows/geometry.yml']
   workflow_dispatch:
     inputs:
       runner:
         description: macOS host
         type: choice
-        options: [macos-15, macos-15-intel]
+        options: [macos-15, macos-15-intel, macos-26, macos-26-intel]
 
 permissions:
   contents: read
