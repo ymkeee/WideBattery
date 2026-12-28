@@ -24,6 +24,7 @@ jobs:
           xcrun simctl spawn "$device" "$RUNNER_TEMP/render" "$PWD/battery.png"
           test -s battery.png
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
         with:
           name: UIKit-render
           path: '*.png'

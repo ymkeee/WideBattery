@@ -1,10 +1,8 @@
-#import "Shared.h"
+#import "BatteryArt.h"
 #import <objc/runtime.h>
 #import <QuartzCore/QuartzCore.h>
 
 @interface _UIBatteryView : UIView
-- (CGRect)_bodyRectForTraitCollection:(UITraitCollection *)traits;
-- (CGSize)_batterySizeForTraitCollection:(UITraitCollection *)traits;
 @end
 @interface _UIStatusBar : UIView
 @property(nonatomic, readonly) UIColor *foregroundColor;
@@ -12,6 +10,7 @@
 
 @interface WBFace : UIView
 @property(nonatomic, copy) NSString *number;
+@property(nonatomic, strong) WBArtwork *art;
 @property(nonatomic, strong) UIColor *ink;
 @property(nonatomic, strong) NSHashTable<CALayer *> *suppressed;
 @property(nonatomic, strong) NSLayoutConstraint *preferredWidth;
@@ -29,7 +28,7 @@
     return self;
 }
 - (void)drawRect:(CGRect)rect {
-    WBDraw(self.number, self.bounds, self.ink);
+    [self.art drawText:self.number inRect:self.bounds color:self.ink];
 }
 @end
 
@@ -70,29 +69,6 @@ static void WBSettingsChanged(CFNotificationCenterRef center, void *observer, CF
     dispatch_async(dispatch_get_main_queue(), ^{ WBRefresh(); });
 }
 
-// Read the unmodified iOS geometry after UIKit has laid out its original
-// layers. A status bar view may include vertical alignment padding.
-static CGRect WBVisibleRect(_UIBatteryView *view) {
-    CGRect box = view.bounds;
-    if ([view respondsToSelector:@selector(_bodyRectForTraitCollection:)]) {
-        CGRect body = [view _bodyRectForTraitCollection:view.traitCollection];
-        if (body.size.height >= 6 && body.size.height <= box.size.height &&
-            CGRectGetMinY(body) >= CGRectGetMinY(box) && CGRectGetMaxY(body) <= CGRectGetMaxY(box)) {
-            box.origin.y = body.origin.y;
-            box.size.height = body.size.height;
-            return box;
-        }
-    }
-    if ([view respondsToSelector:@selector(_batterySizeForTraitCollection:)]) {
-        CGFloat height = [view _batterySizeForTraitCollection:view.traitCollection].height;
-        if (height >= 6 && height <= box.size.height) {
-            box.origin.y = CGRectGetMidY(box) - height / 2;
-            box.size.height = height;
-        }
-    }
-    return box;
-}
-
 static void WBUpdate(_UIBatteryView *view) {
     _UIStatusBar *bar = WBBar(view);
     WBFace *face = objc_getAssociatedObject(view, &faceKey);
@@ -107,9 +83,9 @@ static void WBUpdate(_UIBatteryView *view) {
         }
         return;
     }
-    CGRect visible = WBVisibleRect(view);
     if (!face) {
-        face = [[WBFace alloc] initWithFrame:visible];
+        face = [[WBFace alloc] initWithFrame:view.bounds];
+        face.art = [[WBArtwork alloc] initWithSource:view];
         objc_setAssociatedObject(view, &faceKey, face, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [view addSubview:face];
         // Request space in the same layout as Wi-Fi and cellular. A required
@@ -117,10 +93,16 @@ static void WBUpdate(_UIBatteryView *view) {
         face.preferredWidth = [view.widthAnchor constraintEqualToConstant:0];
         face.preferredWidth.priority = UILayoutPriorityRequired - 1;
         face.preferredWidth.identifier = @"WideBattery.textWidth";
+        [view invalidateIntrinsicContentSize];
     }
-    BOOL heightChanged = face.bounds.size.height != visible.size.height;
+    // A wide item can receive a different layout box. Always center the
+    // full stock canvas vertically; never shrink it to the inner body path.
+    CGRect visible = view.bounds;
+    CGFloat h = face.art.silhouette.size.height;
+    CGFloat scale = face.art.silhouette.scale;
+    visible.origin.y = round((CGRectGetMidY(visible) - h/2)*scale)/scale;
+    visible.size.height = h;
     face.frame = visible;
-    if (heightChanged) [view invalidateIntrinsicContentSize];
     CGFloat preferred = view.intrinsicContentSize.width;
     if (preferred > 0 && preferred != face.preferredWidth.constant)
         face.preferredWidth.constant = preferred;
@@ -160,8 +142,15 @@ static void WBUpdate(_UIBatteryView *view) {
     CGSize size = %orig;
     if (number && size.width > 0 && (objc_getAssociatedObject(self, &itemKey) || WBBar(self))) {
         WBFace *face = objc_getAssociatedObject(self, &faceKey);
-        CGFloat height = face ? face.bounds.size.height : size.height;
-        if (height >= 6) size = WBPreferredSize(number, size, height);
+        if (face.art) {
+            size = [face.art sizeForText:number minimum:size];
+        } else {
+            // Reserve room before the first layout without creating views
+            // during an intrinsic-size query.
+            UIFont *font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightBold];
+            CGFloat text = [number sizeWithAttributes:@{NSFontAttributeName:font}].width;
+            size.width = ceil(WBWidth(size.width,text,15.333333));
+        }
     }
     return size;
 }

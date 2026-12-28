@@ -1,17 +1,20 @@
-#import "Shared.h"
+#define WBArtwork WBSettingsArtwork
+#import "BatteryArt.h"
 #import <Preferences/PSViewController.h>
 
 @interface WBPreview : UIView
+@property(nonatomic, strong) WBArtwork *art;
 @property(nonatomic, copy) NSString *number;
 @end
 @implementation WBPreview
 - (void)drawRect:(CGRect)rect {
     if (!self.number) return;
-    CGSize size = WBPreferredSize(self.number, CGSizeMake(27, 13), 13);
+    CGSize size = [self.art sizeForText:self.number minimum:self.art.silhouette.size];
     CGContextRef ctx = UIGraphicsGetCurrentContext();
     CGContextTranslateCTM(ctx, CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
-    CGContextScaleCTM(ctx, 3, 3);
-    WBDraw(self.number, CGRectMake(-size.width/2, -size.height/2, size.width, size.height), UIColor.whiteColor);
+    CGFloat zoom = MIN(3, (self.bounds.size.width-12)/MAX(size.width,1));
+    CGContextScaleCTM(ctx, zoom, zoom);
+    [self.art drawText:self.number inRect:CGRectMake(-size.width/2, -size.height/2, size.width, size.height) color:UIColor.whiteColor];
 }
 @end
 
@@ -38,6 +41,7 @@
     row.alignment = UIStackViewAlignmentCenter;
 
     _preview = [WBPreview new];
+    _preview.art = [[WBArtwork alloc] initWithSource:nil];
     _preview.backgroundColor = UIColor.blackColor;
     _preview.layer.cornerRadius = 18;
     _preview.clipsToBounds = YES;
@@ -66,7 +70,7 @@
     note.numberOfLines = 0;
     note.font = _message.font;
     note.textColor = UIColor.secondaryLabelColor;
-    note.text = @"Пример увеличен в 3 раза. Реальный заряд можно проверить в разделе «Аккумулятор». Если число не обновилось, перезапустите приложение или сделайте респринг.";
+    note.text = @"Пример увеличен для удобства. Реальный заряд можно проверить в разделе «Аккумулятор». Если число не обновилось, перезапустите приложение или сделайте респринг.";
     UIStackView *stack = [[UIStackView alloc] initWithArrangedSubviews:@[row, _preview, _field, _message, apply, note]];
     stack.axis = UILayoutConstraintAxisVertical;
     stack.spacing = 16;
