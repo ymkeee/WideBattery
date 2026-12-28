@@ -19,12 +19,12 @@ jobs:
           xcrun simctl list devices available
           device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,ds in json.load(sys.stdin)["devices"].items() if "iOS-" in k for d in ds if d["name"].startswith("iPhone")))')
           xcrun simctl boot "$device"
-          xcrun --sdk iphonesimulator clang -target "$(uname -m)-apple-ios16.0-simulator" -fobjc-arc tests/render.m -framework UIKit -framework CoreGraphics -framework Foundation -o "$RUNNER_TEMP/render"
+          xcrun --sdk iphonesimulator clang -target "$(uname -m)-apple-ios16.0-simulator" -fobjc-arc tests/render.m -framework UIKit -framework CoreGraphics -framework Foundation -framework QuartzCore -o "$RUNNER_TEMP/render"
           xcrun simctl bootstatus "$device"
           xcrun simctl spawn "$device" "$RUNNER_TEMP/render" "$PWD/battery.png"
           test -s battery.png
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: UIKit-render
-          path: battery.png
+          path: '*.png'
           if-no-files-found: error

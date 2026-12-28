@@ -1,11 +1,55 @@
 #import "../Shared.h"
 #include <assert.h>
 #include <stdio.h>
+#import <QuartzCore/QuartzCore.h>
+
+@interface WBProbe : UIView
+@property(nonatomic) BOOL showsPercentage;
+@property(nonatomic) CGFloat chargePercent;
+@property(nonatomic) long long iconSize;
+@property(nonatomic) long long sizeCategory;
+@property(nonatomic) BOOL rounded;
+@property(nonatomic, strong) UIColor *bodyColor, *fillColor, *pinColor;
+@property(nonatomic, strong) UILabel *percentageLabel;
+- (CGRect)_bodyRectForTraitCollection:(UITraitCollection *)traits;
+@end
+
+static void inspect(NSString *directory) {
+    Class cls = NSClassFromString(@"_UIBatteryView");
+    if (!cls) return;
+    for (int i=0; i<4; i++) {
+        WBProbe *p = [[cls alloc] initWithFrame:CGRectZero];
+        if (i && [p respondsToSelector:@selector(setIconSize:)]) p.iconSize = i-1;
+        if ([p respondsToSelector:@selector(setShowsPercentage:)]) p.showsPercentage = YES;
+        p.chargePercent = 0.18;
+        p.bodyColor = UIColor.whiteColor;
+        p.fillColor = UIColor.yellowColor;
+        p.pinColor = UIColor.whiteColor;
+        CGSize size = p.intrinsicContentSize;
+        NSLog(@"probe %d size %@",i,NSStringFromCGSize(size));
+        if (size.width < 5 || size.height < 5 || size.width > 80 || size.height > 60) continue;
+        p.frame = (CGRect){CGPointZero,size};
+        [p setNeedsLayout];
+        [p layoutIfNeeded];
+        if ([p respondsToSelector:@selector(_bodyRectForTraitCollection:)])
+            NSLog(@"body %@",NSStringFromCGRect([p _bodyRectForTraitCollection:p.traitCollection]));
+        if ([p respondsToSelector:@selector(percentageLabel)]) NSLog(@"font %@ label %@",p.percentageLabel.font,p.percentageLabel);
+        for (CALayer *layer in p.layer.sublayers) NSLog(@"layer %@",layer);
+        UIGraphicsImageRendererFormat *f = [UIGraphicsImageRendererFormat defaultFormat];
+        f.scale=3;
+        UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:size format:f];
+        UIImage *im = [r imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+            [p.layer renderInContext:ctx.CGContext];
+        }];
+        [UIImagePNGRepresentation(im) writeToFile:[directory stringByAppendingPathComponent:[NSString stringWithFormat:@"probe%d.png",i]] atomically:YES];
+    }
+}
 
 // Run the production UIKit renderer without SpringBoard or a jailbreak.
 int main(int argc, char **argv) {
     @autoreleasepool {
         assert(argc == 2);
+        inspect([[NSString stringWithUTF8String:argv[1]] stringByDeletingLastPathComponent]);
         NSArray *values = @[@"76", @"-12488420", @"-7284936274", @"+123456789012"];
         UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
         format.scale = 3;
