@@ -34,6 +34,8 @@ static char faceKey, itemKey;
 static NSHashTable<UIView *> *batteries;
 static NSString *number;
 static Class barClass, batteryClass;
+static int stateToken = -1;
+static BOOL isSpringBoard;
 
 static _UIStatusBar *WBBar(UIView *view) {
     for (UIView *p = view.superview; p; p = p.superview)
@@ -42,8 +44,16 @@ static _UIStatusBar *WBBar(UIView *view) {
 }
 
 static void WBRefresh(void) {
-    NSDictionary *prefs = WBRead();
-    number = [prefs[@"enabled"] boolValue] ? prefs[@"number"] : nil;
+    uint64_t state = 0;
+    char text[14];
+    if (!isSpringBoard && stateToken >= 0 && notify_get_state(stateToken, &state) == NOTIFY_STATUS_OK &&
+        WBUnpack(state, text)) {
+        number = text[0] ? [NSString stringWithUTF8String:text] : nil;
+    } else {
+        NSDictionary *prefs = WBRead();
+        number = [prefs[@"enabled"] boolValue] ? prefs[@"number"] : nil;
+        if (isSpringBoard) WBPublish(stateToken, prefs);
+    }
     for (UIView *battery in batteries.allObjects) {
         [battery invalidateIntrinsicContentSize];
         [battery setNeedsLayout];
@@ -135,6 +145,8 @@ static void WBUpdate(UIView *view) {
             NSProcessInfo.processInfo.operatingSystemVersion.majorVersion == 16 &&
             ![NSBundle.mainBundle.bundlePath hasSuffix:@".appex"]) {
             batteries = [NSHashTable weakObjectsHashTable];
+            isSpringBoard = [NSBundle.mainBundle.bundleIdentifier isEqualToString:@"com.apple.springboard"];
+            if (notify_register_check(WBStateName, &stateToken) != NOTIFY_STATUS_OK) stateToken = -1;
             WBRefresh();
             CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(),
                 &faceKey, WBSettingsChanged, WBChanged, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);

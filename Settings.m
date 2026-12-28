@@ -116,6 +116,11 @@
         _message.textColor = UIColor.systemRedColor;
         return;
     }
+    int token;
+    if (notify_register_check(WBStateName, &token) == NOTIFY_STATUS_OK) {
+        WBPublish(token, prefs);
+        notify_cancel(token);
+    }
     CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), WBChanged, NULL, NULL, YES);
     _message.text = _toggle.on ? @"Сохранено" : @"Включён системный индикатор";
 }
