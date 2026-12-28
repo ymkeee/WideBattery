@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   package:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 20
     env:
       THEOS: ${{ github.workspace }}/.theos-toolchain
@@ -58,7 +58,9 @@ jobs:
             otool -L "$file"
             codesign -d "$file"
           done
-          otool -L "$tweak.dylib" | grep -F '@loader_path/.jbroot/'
+          otool -L "$tweak.dylib" | grep -F '@loader_path/.jbroot/usr/lib/libsubstrate.dylib'
+          test "$(plutil -extract NSPrincipalClass raw "$prefs/Info.plist")" = WBSettingsController
+          test "$(plutil -extract entry.detail raw "$lib/PreferenceLoader/Preferences/WideBattery.plist")" = WBSettingsController
           shasum -a 256 "$deb"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
