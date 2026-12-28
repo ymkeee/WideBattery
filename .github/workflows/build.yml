@@ -1,0 +1,67 @@
+name: Build RootHide deb
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      THEOS: ${{ github.workspace }}/.theos-toolchain
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Test number validation and width limits
+        run: |
+          clang -std=c11 -Wall -Wextra -Werror tests/numbers.c -o "$RUNNER_TEMP/numbers"
+          "$RUNNER_TEMP/numbers"
+          plutil -lint WideBattery.plist Resources/Info.plist layout/Library/PreferenceLoader/Preferences/WideBattery.plist
+      - name: Set up RootHide Theos
+        run: |
+          brew install ldid dpkg make
+          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+          git init -q "$THEOS"
+          git -C "$THEOS" fetch --quiet --depth=1 https://github.com/roothide/theos.git 038e89b60f86d3a680417554acc19aca51b8f07d
+          git -C "$THEOS" checkout -q FETCH_HEAD
+          git -C "$THEOS" submodule update --init --recursive --depth 1 --jobs 6
+      - name: Install iOS 16.5 SDK
+        run: |
+          git init -q "$RUNNER_TEMP/sdks"
+          git -C "$RUNNER_TEMP/sdks" remote add origin https://github.com/theos/sdks.git
+          git -C "$RUNNER_TEMP/sdks" sparse-checkout set iPhoneOS16.5.sdk
+          git -C "$RUNNER_TEMP/sdks" fetch --quiet --filter=blob:none --depth=1 origin 4e758fde09452752d94494591eba65624e4aa56e
+          git -C "$RUNNER_TEMP/sdks" checkout -q FETCH_HEAD
+          mkdir -p "$THEOS/sdks"
+          mv "$RUNNER_TEMP/sdks/iPhoneOS16.5.sdk" "$THEOS/sdks/"
+      - name: Build tweak and preferences
+        run: make -j2 package FINALPACKAGE=1
+      - name: Verify package
+        run: |
+          deb=$(echo packages/*.deb)
+          dpkg-deb --info "$deb"
+          test "$(dpkg-deb -f "$deb" Architecture)" = iphoneos-arm64e
+          dpkg-deb -x "$deb" "$RUNNER_TEMP/payload"
+          lib="$RUNNER_TEMP/payload/Library"
+          tweak="$lib/MobileSubstrate/DynamicLibraries/WideBattery"
+          prefs="$lib/PreferenceBundles/WideBatteryPrefs.bundle"
+          plutil -lint "$tweak.plist" "$prefs/Info.plist" "$lib/PreferenceLoader/Preferences/WideBattery.plist"
+          for file in "$tweak.dylib" "$prefs/WideBatteryPrefs"; do
+            lipo -info "$file"
+            lipo "$file" -verify_arch arm64 arm64e
+            otool -L "$file"
+            codesign -d "$file"
+          done
+          otool -L "$tweak.dylib" | grep -F '@loader_path/.jbroot/'
+          shasum -a 256 "$deb"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: WideBattery-RootHide
+          path: packages/*.deb
+          if-no-files-found: error
