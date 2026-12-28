@@ -25,6 +25,27 @@ int main(int argc, char **argv) {
                 printf("%s %.1f x %.1f pt\n", text.UTF8String, size.width, rect.size.height);
             }
         }];
+        // Inspect the actual coverage, independent of the requested frames.
+        // Every row must span 13 pt at 3x, with the terminal on the right.
+        unsigned char alpha[384][450] = {0};
+        CGContextRef mask = CGBitmapContextCreate(alpha, 450, 384, 8, 450, NULL, kCGImageAlphaOnly);
+        assert(mask);
+        CGContextDrawImage(mask, CGRectMake(0, 0, 450, 384), image.CGImage);
+        CGContextRelease(mask);
+        int previous = 0;
+        for (int i=0; i<4; i++) {
+            int left=450, right=-1, top=384, bottom=-1;
+            for (int y=i*96; y<(i+1)*96; ++y) {
+                for (int x=0; x<450; ++x) {
+                    if (alpha[y][x] < 60) continue;
+                    left=MIN(left, x); right=MAX(right, x);
+                    top=MIN(top, y); bottom=MAX(bottom, y);
+                }
+            }
+            printf("Rendered %d x %d pixels\n", right-left+1, bottom-top+1);
+            assert(bottom-top+1 == 39 && right-left+1 > previous);
+            previous = right-left+1;
+        }
         NSData *png = UIImagePNGRepresentation(image);
         assert([png writeToFile:[NSString stringWithUTF8String:argv[1]] atomically:YES]);
     }

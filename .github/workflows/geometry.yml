@@ -1,10 +1,16 @@
 name: Check UIKit geometry
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS host
+        type: choice
+        options: [macos-15-intel, macos-15]
 permissions:
   contents: read
 jobs:
   render:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -13,7 +19,7 @@ jobs:
           xcrun simctl list devices available
           device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for k,ds in json.load(sys.stdin)["devices"].items() if "iOS-" in k for d in ds if d["name"].startswith("iPhone")))')
           xcrun simctl boot "$device"
-          xcrun --sdk iphonesimulator clang -target arm64-apple-ios16.0-simulator -fobjc-arc tests/render.m -framework UIKit -framework CoreGraphics -framework Foundation -o "$RUNNER_TEMP/render"
+          xcrun --sdk iphonesimulator clang -target "$(uname -m)-apple-ios16.0-simulator" -fobjc-arc tests/render.m -framework UIKit -framework CoreGraphics -framework Foundation -o "$RUNNER_TEMP/render"
           xcrun simctl bootstatus "$device"
           xcrun simctl spawn "$device" "$RUNNER_TEMP/render" "$PWD/battery.png"
           test -s battery.png
