@@ -30,36 +30,49 @@ static inline void WBPublish(int token, NSDictionary *prefs) {
     }
 }
 
-static inline UIFont *WBFont(void) {
-    return [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
+static inline UIFont *WBFont(CGFloat height) {
+    return [UIFont systemFontOfSize:height * 0.815 weight:UIFontWeightBold];
 }
 
-static inline CGFloat WBPreferredWidth(NSString *number, CGFloat native, CGFloat screen) {
-    CGFloat text = ceil([number sizeWithAttributes:@{NSFontAttributeName: WBFont()}].width);
-    return WBWidth(native, text, screen);
+static inline CGSize WBPreferredSize(NSString *number, CGSize native, CGFloat bodyHeight) {
+    CGFloat text = [number sizeWithAttributes:@{NSFontAttributeName: WBFont(bodyHeight)}].width;
+    CGFloat width = WBWidth(native.width, text, bodyHeight);
+    if (width > native.width) native.width = ceil(width);
+    return native;
 }
 
-// Draw the same shape in Settings and in the status bar. Only the text is
-// compressed horizontally, so the baseline stays stable across values.
+// rect is the visible battery, not the status bar's padded layout box.
 static inline void WBDraw(NSString *number, CGRect rect, UIColor *ink) {
     if (rect.size.width < 10 || rect.size.height < 6) return;
-    CGFloat height = MIN(13, rect.size.height);
-    CGRect body = CGRectMake(rect.origin.x, CGRectGetMidY(rect) - height / 2,
-                             rect.size.width - 2, height);
+    CGFloat height = rect.size.height;
+    CGFloat terminal = height * 0.16;
+    CGRect body = rect;
+    body.size.width -= terminal;
     [ink setFill];
-    [[UIBezierPath bezierPathWithRoundedRect:body cornerRadius:height * 0.39] fill];
+    [[UIBezierPath bezierPathWithRoundedRect:body cornerRadius:height * 0.41] fill];
     [[ink colorWithAlphaComponent:0.5] setFill];
-    [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(CGRectGetMaxX(body)+0.6,
-        CGRectGetMidY(body)-2, 1.4, 4) cornerRadius:0.7] fill];
+    CGFloat pinX = CGRectGetMaxX(body) + terminal * 0.35;
+    CGFloat midY = CGRectGetMidY(body);
+    UIBezierPath *pin = [UIBezierPath bezierPath];
+    [pin moveToPoint:CGPointMake(pinX, midY - 0.16*height)];
+    [pin addCurveToPoint:CGPointMake(pinX, midY + 0.16*height)
+           controlPoint1:CGPointMake(pinX + 0.86*terminal, midY - 0.12*height)
+           controlPoint2:CGPointMake(pinX + 0.86*terminal, midY + 0.12*height)];
+    [pin closePath];
+    [pin fill];
     CGFloat r = 1, g = 1, b = 1;
     [ink getRed:&r green:&g blue:&b alpha:NULL];
     UIColor *contrast = (0.299*r + 0.587*g + 0.114*b > 0.55) ? UIColor.blackColor : UIColor.whiteColor;
-    NSDictionary *attrs = @{NSFontAttributeName: WBFont(), NSForegroundColorAttributeName: contrast};
+    UIFont *font = WBFont(height);
+    NSDictionary *attrs = @{NSFontAttributeName: font, NSForegroundColorAttributeName: contrast};
     CGSize size = [number sizeWithAttributes:attrs];
     CGContextRef ctx = UIGraphicsGetCurrentContext();
     CGContextSaveGState(ctx);
     CGContextTranslateCTM(ctx, CGRectGetMidX(body), CGRectGetMidY(body));
-    CGContextScaleCTM(ctx, MIN(1, (body.size.width-6)/MAX(size.width, 1)), MIN(1, height/12));
-    [number drawAtPoint:CGPointMake(-size.width/2, -size.height/2) withAttributes:attrs];
+    // UIKit can compress the entire right group in a crowded status bar.
+    // Only then reduce glyph width. Never scale the vertical axis.
+    CGFloat available = MAX(1, body.size.width - 0.56*height);
+    CGContextScaleCTM(ctx, MIN(1, available/MAX(size.width, 1)), 1);
+    [number drawAtPoint:CGPointMake(-size.width/2, font.capHeight/2 - font.ascender) withAttributes:attrs];
     CGContextRestoreGState(ctx);
 }

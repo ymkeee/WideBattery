@@ -7,11 +7,11 @@
 @implementation WBPreview
 - (void)drawRect:(CGRect)rect {
     if (!self.number) return;
-    CGFloat width = WBPreferredWidth(self.number, 27, (self.window.screen ?: UIScreen.mainScreen).bounds.size.width);
+    CGSize size = WBPreferredSize(self.number, CGSizeMake(27, 13), 13);
     CGContextRef ctx = UIGraphicsGetCurrentContext();
     CGContextTranslateCTM(ctx, CGRectGetMidX(self.bounds), CGRectGetMidY(self.bounds));
     CGContextScaleCTM(ctx, 3, 3);
-    WBDraw(self.number, CGRectMake(-width/2, -6.5, width, 13), UIColor.whiteColor);
+    WBDraw(self.number, CGRectMake(-size.width/2, -size.height/2, size.width, size.height), UIColor.whiteColor);
 }
 @end
 

@@ -12,10 +12,10 @@ static inline bool WBValid(const char *s, size_t length) {
     return true;
 }
 
-static inline double WBWidth(double native, double text, double screen) {
-    double limit = screen >= 420 ? 60 : (screen >= 390 ? 50 : 42);
-    double target = text + 9;
-    if (target > limit) target = limit;
+// Width includes the terminal and two equal text insets. Height always
+// comes from the original icon, independent of the number's length.
+static inline double WBWidth(double native, double text, double height) {
+    double target = text + height * 0.72;
     return target > native ? target : native;
 }
 

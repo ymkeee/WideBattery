@@ -18,7 +18,7 @@ jobs:
       HOMEBREW_NO_INSTALL_CLEANUP: '1'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-      - name: Test number validation and width limits
+      - name: Test number validation and width growth
         run: |
           clang -std=c11 -Wall -Wextra -Werror tests/numbers.c -o "$RUNNER_TEMP/numbers"
           "$RUNNER_TEMP/numbers"

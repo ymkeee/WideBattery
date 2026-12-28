@@ -20,10 +20,15 @@ int main(void) {
         assert(!WBValid(invalid[i], strlen(invalid[i])));
     assert(!WBValid(NULL, 1));
     assert(!WBValid("1\0a", 3));
-    assert(WBWidth(27, 8, 430) == 27);
-    assert(WBWidth(27, 36, 430) == 45);
-    assert(WBWidth(27, 95, 430) == 60);
-    assert(WBWidth(27, 95, 390) == 50);
-    assert(WBWidth(27, 95, 375) == 42);
+    assert(WBWidth(27, 8, 13) == 27);
+    assert(WBWidth(27, 36, 13) > 45);
+    assert(WBWidth(27, 65, 13) > 65);
+    assert(WBWidth(27, 95, 13) > WBWidth(27, 65, 13));
+    for (int h = 10; h <= 16; ++h) {
+        for (int w = 20; w < 105; ++w) {
+            assert(WBWidth(27, w, h) >= 27);
+            assert(WBWidth(27, w+1, h) > WBWidth(27, w, h));
+        }
+    }
     return 0;
 }

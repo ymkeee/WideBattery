@@ -3,6 +3,8 @@
 #import <QuartzCore/QuartzCore.h>
 
 @interface _UIBatteryView : UIView
+- (CGRect)_bodyRectForTraitCollection:(UITraitCollection *)traits;
+- (CGSize)_batterySizeForTraitCollection:(UITraitCollection *)traits;
 @end
 @interface _UIStatusBar : UIView
 @property(nonatomic, readonly) UIColor *foregroundColor;
@@ -12,6 +14,7 @@
 @property(nonatomic, copy) NSString *number;
 @property(nonatomic, strong) UIColor *ink;
 @property(nonatomic, strong) NSHashTable<CALayer *> *suppressed;
+@property(nonatomic, strong) NSLayoutConstraint *preferredWidth;
 @end
 
 @implementation WBFace
@@ -67,12 +70,36 @@ static void WBSettingsChanged(CFNotificationCenterRef center, void *observer, CF
     dispatch_async(dispatch_get_main_queue(), ^{ WBRefresh(); });
 }
 
-static void WBUpdate(UIView *view) {
+// Read the unmodified iOS geometry after UIKit has laid out its original
+// layers. A status bar view may include vertical alignment padding.
+static CGRect WBVisibleRect(_UIBatteryView *view) {
+    CGRect box = view.bounds;
+    if ([view respondsToSelector:@selector(_bodyRectForTraitCollection:)]) {
+        CGRect body = [view _bodyRectForTraitCollection:view.traitCollection];
+        if (body.size.height >= 6 && body.size.height <= box.size.height &&
+            CGRectGetMinY(body) >= CGRectGetMinY(box) && CGRectGetMaxY(body) <= CGRectGetMaxY(box)) {
+            box.origin.y = body.origin.y;
+            box.size.height = body.size.height;
+            return box;
+        }
+    }
+    if ([view respondsToSelector:@selector(_batterySizeForTraitCollection:)]) {
+        CGFloat height = [view _batterySizeForTraitCollection:view.traitCollection].height;
+        if (height >= 6 && height <= box.size.height) {
+            box.origin.y = CGRectGetMidY(box) - height / 2;
+            box.size.height = height;
+        }
+    }
+    return box;
+}
+
+static void WBUpdate(_UIBatteryView *view) {
     _UIStatusBar *bar = WBBar(view);
     WBFace *face = objc_getAssociatedObject(view, &faceKey);
     if (bar) [batteries addObject:view];
     if (!number || !bar || view.bounds.size.width < 10 || view.bounds.size.height < 6) {
         if (face) {
+            face.preferredWidth.active = NO;
             for (CALayer *layer in face.suppressed)
                 if (layer.superlayer == view.layer) layer.hidden = NO;
             [face removeFromSuperview];
@@ -80,11 +107,24 @@ static void WBUpdate(UIView *view) {
         }
         return;
     }
+    CGRect visible = WBVisibleRect(view);
     if (!face) {
-        face = [[WBFace alloc] initWithFrame:view.bounds];
+        face = [[WBFace alloc] initWithFrame:visible];
         objc_setAssociatedObject(view, &faceKey, face, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [view addSubview:face];
+        // Request space in the same layout as Wi-Fi and cellular. A required
+        // system constraint still wins when the status bar runs out of room.
+        face.preferredWidth = [view.widthAnchor constraintEqualToConstant:0];
+        face.preferredWidth.priority = UILayoutPriorityRequired - 1;
+        face.preferredWidth.identifier = @"WideBattery.textWidth";
     }
+    BOOL heightChanged = face.bounds.size.height != visible.size.height;
+    face.frame = visible;
+    if (heightChanged) [view invalidateIntrinsicContentSize];
+    CGFloat preferred = view.intrinsicContentSize.width;
+    if (preferred > 0 && preferred != face.preferredWidth.constant)
+        face.preferredWidth.constant = preferred;
+    face.preferredWidth.active = preferred > 0 && !view.translatesAutoresizingMaskIntoConstraints;
     // Leave UIKit's geometry and actual charge data intact.
     for (CALayer *layer in view.layer.sublayers) {
         if (layer != face.layer && !layer.hidden) {
@@ -94,7 +134,6 @@ static void WBUpdate(UIView *view) {
     }
     UIColor *ink = [bar respondsToSelector:@selector(foregroundColor)] ? bar.foregroundColor : nil;
     ink = ink ?: UIColor.labelColor;
-    face.frame = view.bounds;
     if (![face.number isEqualToString:number] || ![face.ink isEqual:ink]) {
         face.number = number;
         face.ink = ink;
@@ -120,8 +159,9 @@ static void WBUpdate(UIView *view) {
 - (CGSize)intrinsicContentSize {
     CGSize size = %orig;
     if (number && size.width > 0 && (objc_getAssociatedObject(self, &itemKey) || WBBar(self))) {
-        CGFloat width = (self.window.screen ?: UIScreen.mainScreen).bounds.size.width;
-        size.width = WBPreferredWidth(number, size.width, width);
+        WBFace *face = objc_getAssociatedObject(self, &faceKey);
+        CGFloat height = face ? face.bounds.size.height : size.height;
+        if (height >= 6) size = WBPreferredSize(number, size, height);
     }
     return size;
 }
