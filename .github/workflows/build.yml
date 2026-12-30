@@ -8,7 +8,7 @@ on:
       runner:
         description: macOS host
         type: choice
-        options: [macos-15, macos-15-intel, macos-26, macos-26-intel]
+        options: [macos-15, macos-15-intel, macos-26, macos-26-intel, ubuntu-22.04]
 
 permissions:
   contents: read
@@ -27,8 +27,9 @@ jobs:
         run: |
           clang -std=c11 -Wall -Wextra -Werror tests/numbers.c -o "$RUNNER_TEMP/numbers"
           "$RUNNER_TEMP/numbers"
-          plutil -lint WideBattery.plist Resources/Info.plist layout/Library/PreferenceLoader/Preferences/WideBattery.plist
-      - name: Set up RootHide Theos
+          python3 -c 'import pathlib,plistlib; [plistlib.loads(p.read_bytes()) for p in pathlib.Path(".").rglob("*.plist")]'
+      - name: macOS dependencies
+        if: runner.os == 'macOS'
         run: |
           missing=()
           command -v ldid >/dev/null || missing+=(ldid)
@@ -36,10 +37,19 @@ jobs:
           command -v gmake >/dev/null || missing+=(make)
           if (( ${#missing[@]} )); then brew install "${missing[@]}"; fi
           echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+      - name: Set up RootHide Theos
+        run: |
           git init -q "$THEOS"
           git -C "$THEOS" fetch --quiet --depth=1 https://github.com/roothide/theos.git 038e89b60f86d3a680417554acc19aca51b8f07d
           git -C "$THEOS" checkout -q FETCH_HEAD
           git -C "$THEOS" submodule update --init --recursive --depth 1 --jobs 6
+      - name: Linux cross-compiler
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fakeroot libtinfo5 libxml2 rsync
+          mkdir -p "$THEOS/toolchain"
+          curl -fLsS https://github.com/L1ghtmann/llvm-project/releases/download/test-210562a/iOSToolchain-x86_64.tar.xz | tar -xJ -C "$THEOS/toolchain"
       - name: Install iOS 16.5 SDK
         run: |
           git init -q "$RUNNER_TEMP/sdks"
@@ -60,6 +70,12 @@ jobs:
           lib="$RUNNER_TEMP/payload/Library"
           tweak="$lib/MobileSubstrate/DynamicLibraries/WideBattery"
           prefs="$lib/PreferenceBundles/WideBatteryPrefs.bundle"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            test -s "$tweak.dylib" && test -s "$prefs/WideBatteryPrefs" || exit 1
+            python3 -c 'import pathlib,plistlib,sys; [plistlib.loads(p.read_bytes()) for p in pathlib.Path(sys.argv[1]).rglob("*.plist")]' "$lib"
+            shasum -a 256 "$deb"
+            exit 0
+          fi
           plutil -lint "$tweak.plist" "$prefs/Info.plist" "$lib/PreferenceLoader/Preferences/WideBattery.plist"
           for file in "$tweak.dylib" "$prefs/WideBatteryPrefs"; do
             lipo -info "$file"
