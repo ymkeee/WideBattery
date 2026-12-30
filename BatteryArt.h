@@ -63,7 +63,7 @@ typedef UIView<WBBatterySample> WBSampleView;
 - (instancetype)initWithSource:(UIView *)source {
     if (!(self = [super init])) return nil;
     _terminal = 2.5;
-    _radius = 4.5;
+    _radius = 5.2;
     _font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightBold];
     CGFloat scale = source.window.screen.scale ?: UIScreen.mainScreen.scale;
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
@@ -96,7 +96,7 @@ typedef UIView<WBBatterySample> WBSampleView;
             }
             if ([sample respondsToSelector:@selector(_outsideCornerRadiusForTraitCollection:)]) {
                 CGFloat radius = [sample _outsideCornerRadiusForTraitCollection:sample.traitCollection];
-                if (radius >= 3 && radius <= 5.5) _radius = radius;
+                if (radius >= 4.9 && radius <= 5.5) _radius = radius;
             }
             sample.chargePercent = 1;
             if ([sample respondsToSelector:@selector(setBodyColorAlpha:)]) sample.bodyColorAlpha = 1;
