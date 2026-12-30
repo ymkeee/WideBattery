@@ -16,7 +16,7 @@ permissions:
 jobs:
   package:
     runs-on: ${{ inputs.runner || 'macos-15' }}
-    timeout-minutes: 20
+    timeout-minutes: 60
     env:
       THEOS: ${{ github.workspace }}/.theos-toolchain
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -30,7 +30,11 @@ jobs:
           plutil -lint WideBattery.plist Resources/Info.plist layout/Library/PreferenceLoader/Preferences/WideBattery.plist
       - name: Set up RootHide Theos
         run: |
-          brew install ldid dpkg make
+          missing=()
+          command -v ldid >/dev/null || missing+=(ldid)
+          command -v dpkg-deb >/dev/null || missing+=(dpkg)
+          command -v gmake >/dev/null || missing+=(make)
+          if (( ${#missing[@]} )); then brew install "${missing[@]}"; fi
           echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
           git init -q "$THEOS"
           git -C "$THEOS" fetch --quiet --depth=1 https://github.com/roothide/theos.git 038e89b60f86d3a680417554acc19aca51b8f07d
